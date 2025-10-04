@@ -1,0 +1,43 @@
+services:
+  proxy-http:
+    build: ./proxy-http
+    container_name: proxy-http
+    ports:
+      - "3128:3128"
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "3128"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  proxy-socks5:
+    build: ./proxy-socks5
+    container_name: proxy-socks5
+    ports:
+      - "1080:1080"
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 3 bash -c '</dev/tcp/localhost/1080' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  client:
+    build: ./client
+    container_name: bun-client
+    depends_on:
+      proxy-http:
+        condition: service_healthy
+      proxy-socks5:
+        condition: service_started
+    environment:
+      PROXY_URL: "http://proxyuser:proxypass@proxy-http:3128"
+      # Alternative SOCKS5 proxy:
+      # PROXY_URL: "socks5://proxyuser:proxypass@proxy-socks5:1080"
+      TARGET_URL: "https://api.ipify.org?format=json"
+    restart: "no"
+    profiles:
+      - test
